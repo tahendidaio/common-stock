@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "common-stock"
 version = "0.1.0"
 description = "Deterministic multi-market stock screening validation skeleton"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 
 [project.scripts]
 common-stock = "common_stock.cli:main"

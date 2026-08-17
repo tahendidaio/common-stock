@@ -53,7 +53,14 @@ PYTHONPATH=src python3 -m common_stock.cli instruments add \
 
 ## 运行
 
-需要 Python 3.9+。在项目根目录执行：
+需要 Python 3.11+。推荐为每次部署创建独立虚拟环境；A 股代码名称后台补全还需要安装可选的 AKShare 依赖：
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -e ".[akshare]"
+```
+
+在项目根目录执行测试：
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
