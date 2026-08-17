@@ -178,7 +178,13 @@ PYTHONPATH=src python3 -m common_stock.cli import-cn-a-snapshot \
   --source-dir /path/to/stock-trading-data
 ```
 
-公开 manifest 地址只属于 A 股数据源。Git 中的 `src/common_stock/config.py` 在 `CN_A.data_source.public_manifest_url` 保存空占位符，US/CRYPTO 不配置该字段。当前机器的真实地址保存在被 Git 忽略的 `config/public-data.local.json`：
+公开 manifest 地址只属于 A 股数据源。Git 中的 `src/common_stock/config.py` 在 `CN_A.data_source.public_manifest_url` 保存空占位符，US/CRYPTO 不配置该字段。仓库提供可复制的空模板：
+
+```bash
+cp config/public-data.example.json config/public-data.local.json
+```
+
+在复制出的 `config/public-data.local.json` 中填写真实地址：
 
 ```json
 {
@@ -186,7 +192,7 @@ PYTHONPATH=src python3 -m common_stock.cli import-cn-a-snapshot \
 }
 ```
 
-程序优先读取 local 文件；不存在时读取 `config.py` 中 A 股专属的空配置，此时远端按钮置灰但本地同步仍可用。项目不包含 Google OAuth 授权路径，也不读取 client secret 或 token。`COMMON_STOCK_CN_A_CACHE_DIR` 可覆盖缓存位置；默认缓存位于 `~/Library/Application Support/common-stock/cache/cn-a-google-drive`，保留历史 ZIP 和安全解压目录。已成功文件由 SQLite 账本识别，后续同步不会重复下载或导入。
+example 文件可以提交和分发；真实 local 文件由 `.gitignore` 排除。程序优先读取 local 文件；不存在时读取 `config.py` 中 A 股专属的空配置，此时远端按钮置灰但本地同步仍可用。项目不包含 Google OAuth 授权路径，也不读取 client secret 或 token。`COMMON_STOCK_CN_A_CACHE_DIR` 可覆盖缓存位置；默认缓存位于 `~/Library/Application Support/common-stock/cache/cn-a-google-drive`，保留历史 ZIP 和安全解压目录。已成功文件由 SQLite 账本识别，后续同步不会重复下载或导入。
 
 `drive_sync_runs` 保存每次同步的 chain ID、远端日期、成功/失败和文件计数；`drive_sync_files` 保存每个 full/update 的 Drive 身份、范围、大小、SHA-256、缓存路径、导入指标和失败分类。服务中断后再运行会将未完成状态标为 `interrupted` 并从第一个未成功文件恢复；账本必须是当前 source chain 的严格成功前缀。
 
