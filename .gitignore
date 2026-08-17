@@ -1,0 +1,14 @@
+__pycache__/
+.DS_Store
+*.py[cod]
+.venv/
+.local/
+.env
+.env.*
+build/
+dist/
+*.egg-info/
+*.sqlite3
+*.sqlite
+/data/
+config/public-data.local.json

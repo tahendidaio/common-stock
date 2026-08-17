@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>标的目录 · common-stock</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <header id="global-shell" class="global-shell"></header>
+  <main class="workspace">
+    <section id="overview-view" class="overview-view" hidden>
+      <header class="overview-header">
+        <h1>操作台</h1>
+      </header>
+      <div class="overview-facts" aria-live="polite">
+        <div class="overview-fact"><span>当前市场</span><strong id="overview-market">—</strong></div>
+        <div class="overview-fact"><span>标的目录</span><strong id="overview-instruments">—</strong></div>
+        <div class="overview-fact"><span>手动股票池</span><strong id="overview-pools">—</strong></div>
+        <div class="overview-fact overview-fact--dates">
+          <span>数据日期</span>
+          <div class="overview-date-comparison">
+            <div><small>Drive 远端</small><strong id="overview-remote-date">检查中</strong></div>
+            <div><small>SQLite 本地</small><strong id="overview-local-date">—</strong></div>
+          </div>
+        </div>
+      </div>
+      <section class="overview-data-sync" aria-labelledby="overview-sync-title">
+        <div>
+          <span id="overview-sync-title">数据同步</span>
+          <strong id="overview-sync">正在检查远端数据版本…</strong>
+        </div>
+        <div class="overview-sync-actions">
+          <button id="overview-remote-sync-button" class="primary-button" type="button" disabled>从远端同步</button>
+          <button id="overview-local-sync-button" class="secondary-button" type="button">从本地同步</button>
+          <button id="overview-progress-button" class="text-button" type="button" hidden>查看同步进度</button>
+          <button id="overview-history-button" class="text-button" type="button">导入记录</button>
+        </div>
+      </section>
+      <section class="daily-selections" aria-labelledby="daily-selections-title">
+        <header>
+          <div>
+            <span>DAILY SELECTION</span>
+            <h2 id="daily-selections-title">每日选股结果</h2>
+          </div>
+          <small>仅展示正式运行结果</small>
+        </header>
+        <section class="daily-selection-control" aria-labelledby="daily-selection-strategy-label">
+          <span id="daily-selection-strategy-label">选择策略</span>
+          <div id="daily-selection-strategies" class="daily-selection-strategies" aria-label="选择策略"></div>
+        </section>
+        <section class="daily-selection-control daily-selection-control--dates" aria-labelledby="daily-selection-date-label">
+          <span id="daily-selection-date-label">结果日期</span>
+          <div id="daily-selection-dates" class="daily-selection-dates" aria-label="选择结果日期"></div>
+        </section>
+        <div class="daily-selection-heading">
+          <p id="daily-selection-meta">正在读取正式选股结果…</p>
+          <strong id="daily-selection-total">—</strong>
+        </div>
+        <div id="daily-selection-list" class="daily-selection-list" aria-live="polite">
+          <p class="daily-selection-empty">正在读取每日选股结果…</p>
+        </div>
+        <footer id="daily-selection-footer" hidden>
+          <button id="daily-selection-all" class="secondary-button" type="button">查看全部</button>
+        </footer>
+      </section>
+    </section>
+    <div id="directory-view" hidden>
+    <header class="masthead">
+      <div>
+        <p class="product-mark">COMMON STOCK / INSTRUMENTS</p>
+        <h1>标的目录</h1>
+        <p id="market-description" class="lede">正在确认当前实例市场…</p>
+        <p id="enrichment-status" class="enrichment-status" role="status">正在读取基础信息状态…</p>
+      </div>
+      <div class="instance-context" aria-label="当前服务实例">
+        <strong id="runtime-market" class="market-stamp">市场加载中</strong>
+        <a class="pool-entry" href="/pools">进入手动股票池 →</a>
+        <span class="catalog-note">
+          <span class="catalog-note__signal" aria-hidden="true"></span>
+          <span>SQLite 实时目录</span>
+        </span>
+      </div>
+    </header>
+
+    <section class="filter-panel" aria-labelledby="filter-title">
+      <div class="filter-heading">
+        <h2 id="filter-title">筛选条件</h2>
+        <button id="reset-button" class="text-button" type="button">清除筛选</button>
+      </div>
+      <form id="filter-form" class="filters">
+        <label class="search-field">
+          <span>代码或名称</span>
+          <input id="search-filter" name="q" type="search" maxlength="100" autocomplete="off" placeholder="例如 600519 或 贵州茅台">
+        </label>
+        <button class="primary-button" type="submit">查询标的</button>
+      </form>
+    </section>
+
+    <section class="results" aria-labelledby="results-title">
+      <div class="results-heading">
+        <h2 id="results-title">目录记录</h2>
+        <p id="result-summary" aria-live="polite">正在读取标的目录…</p>
+      </div>
+
+      <div id="loading-state" class="state-panel" role="status">
+        <span class="loading-line" aria-hidden="true"></span>
+        <span>正在读取标的目录…</span>
+      </div>
+      <div id="error-state" class="state-panel state-panel--error" role="alert" hidden>
+        <strong>无法读取标的目录</strong>
+        <span id="error-message">请检查数据库文件后重试。</span>
+        <button id="retry-button" class="text-button" type="button">重新读取</button>
+      </div>
+      <div id="empty-state" class="state-panel" hidden>
+        <strong>没有符合条件的标的</strong>
+        <span>调整代码或名称搜索内容后再查询。</span>
+      </div>
+
+      <div id="table-wrap" class="table-wrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">市场</th>
+              <th scope="col">代码</th>
+              <th scope="col">名称</th>
+              <th scope="col">币种</th>
+              <th scope="col">来源</th>
+              <th scope="col">更新时间</th>
+            </tr>
+          </thead>
+          <tbody id="instrument-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+  </main>
+  <dialog id="import-history-dialog" class="import-history-dialog" aria-labelledby="import-history-title">
+    <header>
+      <div>
+        <span>IMPORT LEDGER</span>
+        <h2 id="import-history-title">导入记录</h2>
+      </div>
+      <div>
+        <small id="import-history-count">尚未读取</small>
+        <button id="import-history-close" class="text-button" type="button">关闭窗口</button>
+      </div>
+    </header>
+    <div id="import-history-list" class="import-history-list" aria-live="polite">
+      <p class="import-history-empty">打开窗口后读取最近的导入记录。</p>
+    </div>
+  </dialog>
+  <dialog id="daily-selection-dialog" class="daily-selection-dialog" aria-labelledby="daily-selection-dialog-title">
+    <header>
+      <div>
+        <span>COMPLETE RESULT</span>
+        <h2 id="daily-selection-dialog-title">全部选股结果</h2>
+        <p id="daily-selection-dialog-meta">正在准备结果…</p>
+      </div>
+      <div>
+        <strong id="daily-selection-dialog-count">—</strong>
+        <button id="daily-selection-dialog-close" class="text-button" type="button">关闭窗口</button>
+      </div>
+    </header>
+    <div id="daily-selection-dialog-list" class="daily-selection-dialog-list" aria-live="polite">
+      <p class="daily-selection-empty">打开窗口后读取全部结果。</p>
+    </div>
+  </dialog>
+  <dialog id="sync-progress-dialog" class="sync-progress-dialog" aria-labelledby="sync-progress-title">
+    <header>
+      <div>
+        <span>DATA SYNC</span>
+        <h2 id="sync-progress-title">数据同步进度</h2>
+      </div>
+      <button id="sync-progress-close" class="text-button" type="button">关闭窗口</button>
+    </header>
+    <div class="sync-progress-body">
+      <section class="sync-progress-summary" aria-label="同步进度概览">
+        <p id="sync-progress-phase" class="sync-progress-phase">正在准备同步…</p>
+        <section class="sync-progress-track" aria-label="数据文件进度">
+          <div><span>数据文件</span><strong id="sync-progress-file-count">0 / 0</strong></div>
+          <progress id="sync-progress-overall" max="100" value="0">0%</progress>
+          <small id="sync-progress-file">尚未开始处理文件</small>
+        </section>
+        <section class="sync-progress-track" aria-label="下载进度">
+          <div><span>下载</span><strong id="sync-progress-download-label">0 B / 0 B</strong></div>
+          <progress id="sync-progress-download" max="100" value="0">0%</progress>
+        </section>
+        <section class="sync-progress-track" aria-label="导入进度">
+          <div><span>CSV 导入</span><strong id="sync-progress-import-label">0 / 0</strong></div>
+          <progress id="sync-progress-import" max="100" value="0">0%</progress>
+          <small id="sync-progress-csv">等待导入</small>
+        </section>
+        <dl class="sync-progress-metrics">
+          <div><dt>已处理数据</dt><dd id="sync-progress-processed-rows">0 行</dd></div>
+          <div><dt>新增数据</dt><dd id="sync-progress-new-rows">0 行</dd></div>
+          <div><dt>修订数据</dt><dd id="sync-progress-revised-rows">0 行</dd></div>
+          <div><dt>未变数据</dt><dd id="sync-progress-unchanged-rows">0 行</dd></div>
+          <div><dt>qfq 完整重算</dt><dd id="sync-progress-qfq-rebuilt">0 只</dd></div>
+          <div><dt>qfq 追加</dt><dd id="sync-progress-qfq-appended">0 只 / 0 行</dd></div>
+        </dl>
+        <p id="sync-progress-message" class="sync-progress-message">同步在后台运行，关闭窗口不会中断任务。</p>
+      </section>
+      <aside class="sync-progress-log" aria-labelledby="sync-progress-log-title">
+        <header>
+          <div>
+            <span>LIVE TRACE</span>
+            <h3 id="sync-progress-log-title">具体日志</h3>
+          </div>
+          <div class="sync-progress-log-actions">
+            <strong id="sync-progress-log-count">0 条</strong>
+            <button id="sync-progress-log-latest" type="button" hidden>回到最新 ↓</button>
+          </div>
+        </header>
+        <ol id="sync-progress-log-list" class="sync-progress-log-list" aria-live="polite" aria-relevant="additions">
+          <li class="sync-progress-log-empty">任务启动后，这里会显示下载、解压、导入与 qfq 计算记录。</li>
+        </ol>
+      </aside>
+    </div>
+  </dialog>
+  <script src="/assets/shell.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

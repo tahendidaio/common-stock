@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>因子库 · common-stock</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/factors.css">
+</head>
+<body>
+  <header id="global-shell" class="global-shell"></header>
+  <main class="workspace factor-workspace">
+    <section id="factor-library-view">
+      <header class="factor-header">
+        <div>
+          <p class="product-mark">COMMON STOCK / FACTOR REGISTRY</p>
+          <h1>因子库</h1>
+          <p class="lede">查看当前服务进程已注册、可供策略引用的代码因子。</p>
+        </div>
+        <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span id="factor-count">正在读取</span></div>
+      </header>
+      <section class="factor-contract" aria-label="因子阅读顺序"><span>逻辑</span><i>→</i><span>参数</span><i>→</i><span>输出</span></section>
+      <section id="factor-list" class="factor-list" aria-live="polite"><div class="factor-loading">正在读取因子注册表…</div></section>
+    </section>
+
+    <section id="factor-detail-view" hidden>
+      <a class="back-link" href="/factors">← 返回因子库</a>
+      <header class="detail-header">
+        <div><p class="product-mark">FACTOR DEFINITION</p><h1 id="detail-name">正在读取因子…</h1></div>
+        <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span>只读代码定义</span></div>
+      </header>
+      <p id="detail-description" class="detail-description"></p>
+      <section class="detail-grid detail-grid-primary">
+        <article class="detail-panel"><span>LOGIC</span><h2>逻辑</h2><p id="detail-logic" class="logic-copy"></p></article>
+        <article class="detail-panel"><span>PARAMETERS</span><h2>参数</h2><div id="detail-parameters"></div></article>
+        <article class="detail-panel detail-output-panel"><span>OUTPUT</span><h2>输出</h2><p id="detail-output-description" class="output-copy"></p><p id="detail-output-example" class="output-example"></p></article>
+      </section>
+      <details class="technical-audit">
+        <summary>查看技术口径</summary>
+        <div class="technical-audit-grid">
+          <dl id="detail-identity" class="detail-values"></dl>
+          <div id="detail-fields" class="field-stack"></div>
+          <dl id="detail-output" class="detail-values"></dl>
+          <dl id="detail-availability" class="detail-values"></dl>
+        </div>
+      </details>
+    </section>
+  </main>
+  <script src="/assets/shell.js" defer></script>
+  <script src="/assets/factors.js" defer></script>
+</body>
+</html>

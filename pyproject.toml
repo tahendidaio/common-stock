@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "common-stock"
+version = "0.1.0"
+description = "Deterministic multi-market stock screening validation skeleton"
+requires-python = ">=3.9"
+
+[project.scripts]
+common-stock = "common_stock.cli:main"
+common-stock-demo = "common_stock.example:main"
+
+[project.optional-dependencies]
+akshare = ["akshare>=1.18.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+common_stock = ["web_assets/*.html", "web_assets/*.css", "web_assets/*.js"]

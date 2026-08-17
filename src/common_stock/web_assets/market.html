@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>A 股日线行情 · common-stock</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/market.css">
+</head>
+<body>
+  <header id="global-shell" class="global-shell"></header>
+  <main class="workspace market-workspace">
+
+    <header class="market-header">
+      <div>
+        <p class="product-mark">COMMON STOCK / MARKET REVIEW</p>
+        <h1 id="instrument-title">A 股日线行情</h1>
+        <p class="lede">前复权价格 + 原始成交指标。用于快速核对历史走势，不包含因子或策略信号。</p>
+      </div>
+      <div class="market-basis" aria-label="行情口径">
+        <strong>CN_A</strong>
+        <span id="basis-label">正在读取行情口径…</span>
+        <a class="market-back-link" href="/strategies">返回策略列表</a>
+      </div>
+    </header>
+
+    <section class="market-toolbar" aria-label="行情查询">
+      <form id="market-form" class="symbol-form">
+        <label for="symbol-input">代码或名称</label>
+        <div class="symbol-query-row">
+          <div class="symbol-picker">
+            <input id="symbol-input" name="symbol" type="text" maxlength="100" autocomplete="off" spellcheck="false" placeholder="输入 600519 或 贵州茅台" role="combobox" aria-autocomplete="list" aria-controls="symbol-suggestions" aria-expanded="false" required>
+            <ul id="symbol-suggestions" class="symbol-suggestions" role="listbox" aria-label="匹配的 A 股标的" hidden></ul>
+          </div>
+          <button class="primary-button" type="submit">查看行情</button>
+        </div>
+      </form>
+      <div class="range-control" role="group" aria-label="时间范围">
+        <button type="button" data-range="3m">3 月</button>
+        <button type="button" data-range="1y" class="is-active">1 年</button>
+        <button type="button" data-range="3y">3 年</button>
+        <button type="button" data-range="all">全部</button>
+      </div>
+      <button id="reset-view" class="reset-view" type="button" disabled>重置视图</button>
+    </section>
+
+    <section class="chart-shell" aria-labelledby="chart-heading">
+      <div class="chart-heading">
+        <div>
+          <h2 id="chart-heading">日线 K 线</h2>
+          <p id="chart-caption">价格与底部成交指标共用交易日轴</p>
+        </div>
+        <div class="chart-legend" aria-label="图例">
+          <span><i class="legend-rise"></i>上涨</span>
+          <span><i class="legend-fall"></i>下跌</span>
+          <span id="history-status" class="history-status" aria-live="polite"></span>
+        </div>
+      </div>
+      <div class="market-chart-layout">
+        <div class="chart-pane">
+          <div id="chart-stage" class="chart-stage">
+            <canvas id="market-canvas" tabindex="0" aria-label="A 股前复权日线蜡烛图与成交指标图"></canvas>
+            <div id="chart-loading" class="chart-state">正在读取日线数据…</div>
+            <div id="chart-empty" class="chart-state" hidden>
+              <strong>这个区间没有日线数据</strong>
+              <span>更换时间范围，或返回标的池选择其他代码。</span>
+            </div>
+            <div id="chart-error" class="chart-state chart-state--error" hidden>
+              <strong>无法读取行情</strong>
+              <span id="chart-error-message">请检查代码后重试。</span>
+            </div>
+          </div>
+          <p class="chart-note">坐标按当前可见区间计算。触控板上下滑缩放、左右滑平移；也可拖拽平移。双击、“重置视图”或键盘 0 恢复，Shift+滚轮用于横向平移。</p>
+        </div>
+        <aside id="quote-card" class="quote-card" aria-live="polite">
+          <header>
+            <span id="quote-date">最新交易日</span>
+            <strong id="quote-symbol">—</strong>
+          </header>
+          <div id="quote-change" class="quote-change" data-tone="flat">—</div>
+          <p id="quote-change-note" class="quote-change-note">较前一交易日</p>
+          <div class="quote-close">
+            <span>收盘</span>
+            <strong id="quote-close">—</strong>
+          </div>
+          <dl class="quote-ohlc">
+            <div><dt>开盘</dt><dd id="quote-open">—</dd></div>
+            <div><dt>最高</dt><dd id="quote-high">—</dd></div>
+            <div><dt>收盘</dt><dd id="quote-close-secondary">—</dd></div>
+            <div><dt>最低</dt><dd id="quote-low">—</dd></div>
+          </dl>
+          <div id="quote-metrics" class="quote-metrics"></div>
+          <p class="quote-card-hint">移动到 K 线上查看其他交易日</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/shell.js" defer></script>
+  <script src="/assets/market.js" defer></script>
+</body>
+</html>

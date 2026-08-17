@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>手动股票池 · common-stock</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/pools.css">
+</head>
+<body>
+  <header id="global-shell" class="global-shell"></header>
+  <main class="workspace pools-workspace">
+    <header class="pools-header">
+      <div><p class="product-mark">COMMON STOCK / MANUAL POOLS</p><h1>手动股票池</h1>
+        <p class="lede">按研究意图整理标的。这里只维护成员，不运行因子或策略。</p></div>
+      <strong class="market-stamp">CN_A</strong>
+    </header>
+    <p id="page-status" class="page-status" role="status"></p>
+    <div class="pool-layout">
+      <aside class="pool-sidebar">
+        <div class="section-heading"><h2>股票池</h2><span id="pool-count">0 个</span></div>
+        <form id="create-pool-form" class="create-pool-form">
+          <label>名称<input id="pool-name" maxlength="80" required placeholder="例如 核心观察"></label>
+          <label>说明（可选）<textarea id="pool-description" maxlength="500" rows="2" placeholder="记录这个池的用途"></textarea></label>
+          <button class="primary-button" type="submit">创建股票池</button>
+        </form>
+        <div id="pool-list" class="pool-list"></div>
+        <div id="pool-empty" class="compact-empty">还没有股票池。先创建一个。</div>
+      </aside>
+      <section class="pool-detail" aria-live="polite">
+        <div id="select-empty" class="detail-empty"><strong>选择一个股票池</strong><span>查看成员，并从当前 A 股目录逐个添加。</span></div>
+        <div id="pool-content" hidden>
+          <div class="detail-heading">
+            <div><p class="eyebrow">当前股票池</p><h2 id="active-pool-name"></h2><p id="active-pool-description"></p></div>
+            <button id="delete-pool" class="danger-button" type="button">删除股票池</button>
+          </div>
+          <section class="member-section">
+            <div class="section-heading"><h3>成员</h3><span id="member-count">0 只</span></div>
+            <div id="member-list" class="member-list"></div>
+            <div id="member-empty" class="compact-empty">这个股票池还没有成员。</div>
+            <nav id="member-pagination" class="member-pagination" aria-label="股票池成员分页" hidden>
+              <button id="member-previous" class="secondary-button" type="button">上一页</button>
+              <span id="member-page">第 1 / 1 页</span>
+              <button id="member-next" class="secondary-button" type="button">下一页</button>
+            </nav>
+          </section>
+          <section class="candidate-section">
+            <div class="section-heading"><h3>添加标的</h3><span>最多显示 50 条</span></div>
+            <form id="candidate-form" class="candidate-form">
+              <input id="candidate-search" type="search" maxlength="100" placeholder="输入代码或名称，例如 600519 或 贵州茅台" required>
+              <button class="secondary-button" type="submit">搜索目录</button>
+            </form>
+            <div id="candidate-list" class="candidate-list"></div>
+            <div id="candidate-empty" class="compact-empty">输入代码或名称，从当前市场目录查找标的。</div>
+          </section>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="/assets/shell.js" defer></script>
+  <script src="/assets/pools.js" defer></script>
+</body>
+</html>
