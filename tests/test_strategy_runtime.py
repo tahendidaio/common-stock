@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from common_stock.instrument_catalog import InstrumentCatalog
 from common_stock.stock_pool import ManualStockPoolStore
@@ -241,6 +242,29 @@ class StrategyRuntimeTests(unittest.TestCase):
         self.assertEqual(enabled["version"], original_version)
         with self.assertRaisesRegex(StrategyRuntimeError, "没有这个策略"):
             self.runtime.set_enabled(999_999, True)
+
+    def test_runtime_closes_each_sqlite_connection(self) -> None:
+        real_connect = sqlite3.connect
+        opened: list[sqlite3.Connection] = []
+
+        def tracking_connect(*args, **kwargs):
+            connection = real_connect(*args, **kwargs)
+            opened.append(connection)
+            return connection
+
+        try:
+            with patch(
+                "common_stock.strategies.runtime.sqlite3.connect",
+                side_effect=tracking_connect,
+            ):
+                self.runtime.list_configs()
+            self.assertGreaterEqual(len(opened), 1)
+            for connection in opened:
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    connection.execute("SELECT 1")
+        finally:
+            for connection in opened:
+                connection.close()
 
 
 if __name__ == "__main__":

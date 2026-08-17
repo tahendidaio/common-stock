@@ -1,6 +1,7 @@
 """SQLite-backed selection runtime shared by test selection and backruns."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, timezone
 import hashlib
@@ -8,7 +9,7 @@ import json
 from pathlib import Path
 import sqlite3
 from statistics import mean, median
-from typing import Mapping
+from typing import Iterator, Mapping
 
 from ..factors import FACTOR_REGISTRY, FactorRegistry
 from .contracts import (
@@ -719,10 +720,16 @@ class StrategyRuntime:
         result["config"] = json.loads(result.pop("config_json"))
         return result
 
-    def _connection(self):
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(str(self.database_path), timeout=10.0)
-        db.row_factory = sqlite3.Row; db.execute("PRAGMA foreign_keys=ON")
-        return db
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            with db:
+                yield db
+        finally:
+            db.close()
 
 
 def _ranks(values: Mapping[str, object], ascending: bool, *, percentile: bool, tie: str) -> dict[str, float]:
