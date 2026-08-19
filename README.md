@@ -213,7 +213,7 @@ Web 启动后会在后台匿名读取一次 manifest，不下载 ZIP，也不消
 
 数据包内 CSV 按 GB18030 读取，`sh/sz/bj` 文件名映射到 `.SH/.SZ/.BJ`。首行为说明、次行为中文表头时识别为完整快照；第一行直接表头时识别为增量窗口。完整包按标的比较并替换其完整历史；增量包只按 `(market, symbol, trade_date)` 插入、修订或跳过，不删除窗口外历史。成交量是股、成交额是人民币元，不再缩放；raw 保存 `pre_close`、流通/总市值和导入时间。缺失量额与价格保存为 `NULL`，`pre_close=0` 也按缺失处理。仍严格拒绝无效日期、代码错配、非有限/负数以及 `high < low`。最新非空股票名称更新目录并记为 `source=google_drive_snapshot`；空名称不覆盖已有元数据。
 
-qfq 不依赖供应商复权因子：按日期升序累计 `close / pre_close`，再以最新有效原始收盘价为锚点，使最新有效 qfq close 等于最新有效 raw close；同日 OHLC 使用同一比例缩放。某行价格全部缺失或 `pre_close` 缺失/非正时，计算过程沿用前一个有效收盘价，并仅为 qfq 把缺失 OHLC 设为计算 close；raw 仍保持 `NULL`。这与旧 stock/xbx 的前收盘价复权语义一致。分析表的 `source=local_preclose_derived`，成交量和成交额仍保持 raw（包括 `NULL`）语义。完整快照任一 raw 差异仍完整替换该标的 qfq；增量出现新交易日，或 `open/high/low/close/pre_close` 任一价格字段修订时，基于合并后的完整 raw 历史重建该标的全部 qfq。只有成交量/成交额/市值变化时不重算价格序列，其中量额会同步到已有 qfq 行，目录最新市值会更新。
+qfq 不依赖供应商复权因子：按日期升序累计 `close / pre_close`，再以最新有效原始收盘价为锚点，使最新有效 qfq close 等于最新有效 raw close；同日 OHLC 使用同一比例缩放。某行价格全部缺失或 `pre_close` 缺失/非正时，计算过程沿用前一个有效收盘价，并仅为 qfq 把缺失 OHLC 设为计算 close；raw 仍保持 `NULL`。这与旧 stock/xbx 的前收盘价复权语义一致。分析表的 `source=local_preclose_derived`，成交量和成交额仍保持 raw（包括 `NULL`）语义。完整快照任一 raw 差异仍完整替换该标的 qfq；增量出现新交易日，或 `open/high/low/close/pre_close` 任一价格字段修订时，基于合并后的完整 raw 历史重建该标的全部 qfq。停牌区间后的复牌记录如果同时出现价格断点，也只重建该标的完整 qfq，不再中止整个 update。只有成交量/成交额/市值变化时不重算价格序列，其中量额会同步到已有 qfq 行，目录最新市值会更新。
 
 `instruments.latest_float_market_cap` 与 `latest_total_market_cap` 保存当前可获得的最新流通/总市值，单位均为人民币元，用于后续构造股票池，不代表策略运行时点的历史值。两个字段各自从 raw 历史选择最新非 `NULL` 记录，因此日期可能不同；项目不额外保存 `market_cap_as_of`。历史市值继续保存在 raw 日线。本轮不增加页面市值列或筛选，也不迁移 qfq 历史市值。
 

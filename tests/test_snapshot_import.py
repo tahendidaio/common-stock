@@ -120,7 +120,7 @@ class SnapshotImportTests(unittest.TestCase):
         self.assertEqual(adjusted[0]["snapshot_id"], before[0]["snapshot_id"])
         self.assertAlmostEqual(adjusted[-1]["close"], 12.0)
 
-    def test_gap_and_broken_price_chain_roll_back_increment(self) -> None:
+    def test_suspension_gap_and_price_break_rebuilds_qfq(self) -> None:
         target = snapshot(
             "600001.SH",
             (bar("2026-01-02", 10.0, 9.5), bar("2026-01-05", 11.0, 10.0)),
@@ -133,18 +133,23 @@ class SnapshotImportTests(unittest.TestCase):
         self.importer.import_snapshot(calendar_proxy, snapshot_id="calendar-full")
         broken = snapshot(
             target.symbol,
-            (bar("2026-01-07", 12.0, 5.0),),
+            (bar("2026-01-07", 12.0, 10.97),),
             mode="incremental",
         )
 
-        with self.assertRaisesRegex(SnapshotImportError, "交易日缺口且价格无法连接"):
-            self.importer.import_snapshot(broken, snapshot_id="broken")
+        outcome = self.importer.import_snapshot(broken, snapshot_id="resumed")
 
+        self.assertTrue(outcome.qfq_rebuilt)
+        self.assertEqual(outcome.qfq_appended_rows, 0)
+        self.assertEqual(outcome.new_rows, 1)
         self.assertEqual(
             [row["trade_date"] for row in self.rows("raw_daily_bars", target.symbol)],
-            ["2026-01-02", "2026-01-05"],
+            ["2026-01-02", "2026-01-05", "2026-01-07"],
         )
-        self.assertEqual(len(self.rows("adjusted_daily_bars", target.symbol)), 2)
+        adjusted = self.rows("adjusted_daily_bars", target.symbol)
+        self.assertEqual(len(adjusted), 3)
+        self.assertEqual(adjusted[-1]["snapshot_id"], "resumed")
+        self.assertAlmostEqual(adjusted[-1]["close"], 12.0)
 
     def test_directory_inspection_and_parser_detect_incremental_bj_file(self) -> None:
         source = Path(self.temporary.name) / "snapshot"

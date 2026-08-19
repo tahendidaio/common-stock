@@ -555,12 +555,9 @@ class SnapshotImporter:
     ) -> str:
         """Choose append/rebuild after proving the new tail can connect.
 
-        A local market-calendar proxy distinguishes ordinary adjacent sessions
-        from a span containing sessions on which this instrument has no bar.
-        Such a span is accepted as a suspension only when the price chain is
-        continuous. A simultaneous session gap and price break is ambiguous,
-        so the caller's transaction must fail instead of rebuilding from a
-        potentially incomplete raw history.
+        A price break can be a corporate action, including one that happened
+        while the instrument was suspended.  Appending would leave historical
+        qfq scales stale, so rebuild this symbol from its merged raw history.
         """
         if not existing_rows or not new_rows:
             return "rebuild"
@@ -590,7 +587,6 @@ class SnapshotImporter:
             )
         ):
             return "rebuild"
-        previous_day = last_existing_day
         for row in ordered_new:
             open_, high, low, close, pre_close = row[1:6]
             if any(value is None for value in (open_, high, low, close, pre_close)):
@@ -599,43 +595,11 @@ class SnapshotImporter:
                 float(pre_close), previous_close,
                 rel_tol=1e-9, abs_tol=1e-8,
             )
-            current_day = str(row[0])
-            if (
-                not price_continuous
-                and SnapshotImporter._has_market_sessions_between(
-                    connection, symbol, previous_day, current_day
-                )
-            ):
-                raise SnapshotImportError(
-                    "增量日线存在交易日缺口且价格无法连接；请使用完整快照补齐该标的"
-                )
             if not price_continuous:
                 return "rebuild"
             previous_close = float(close)
-            previous_day = current_day
         return "append"
 
-    @staticmethod
-    def _has_market_sessions_between(
-        connection: sqlite3.Connection,
-        symbol: str,
-        start_day: str,
-        end_day: str,
-    ) -> bool:
-        """Use liquid local symbols as an index-friendly CN_A calendar proxy."""
-        for calendar_symbol in ("000001.SZ", "600519.SH"):
-            if calendar_symbol == symbol:
-                continue
-            exists = connection.execute(
-                """SELECT 1 FROM raw_daily_bars
-                   WHERE market='CN_A' AND symbol=?
-                     AND trade_date>? AND trade_date<?
-                   LIMIT 1""",
-                (calendar_symbol, start_day, end_day),
-            ).fetchone()
-            if exists is not None:
-                return True
-        return False
     @staticmethod
     def _replace_qfq(
         connection: sqlite3.Connection,
