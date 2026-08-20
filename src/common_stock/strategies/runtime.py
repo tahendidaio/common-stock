@@ -594,10 +594,14 @@ class StrategyRuntime:
                 max_lookback = max(max_lookback, lookback)
                 factors.append((ref, factor, lookback))
             rows = db.execute(
-                """SELECT trade_date,open,high,low,close,volume,amount,turnover_rate
-                   FROM adjusted_daily_bars
-                   WHERE market=? AND symbol=? AND trade_date<=?
-                   ORDER BY trade_date DESC LIMIT ?""",
+                """SELECT a.trade_date,a.open,a.high,a.low,a.close,a.volume,
+                          a.amount,a.turnover_rate,r.total_market_cap
+                   FROM adjusted_daily_bars a
+                   LEFT JOIN raw_daily_bars r
+                     ON r.market=a.market AND r.symbol=a.symbol
+                    AND r.trade_date=a.trade_date
+                   WHERE a.market=? AND a.symbol=? AND a.trade_date<=?
+                   ORDER BY a.trade_date DESC LIMIT ?""",
                 (self.market, symbol, end.isoformat(), 2000 + max_lookback),
             ).fetchall()[::-1]
         bars = [dict(item) for item in rows]
@@ -661,18 +665,43 @@ class StrategyRuntime:
             initial_count = len(members)
             candidates: list[dict[str, object]] = []
             refs = {item.factor.key: item.factor for item in (*definition.filters, *definition.scoring)}
+            factors = []
+            max_lookback = 1
+            for ref in refs.values():
+                factor_type = self.registry.resolve(
+                    ref.factor_id, ref.factor_version
+                )
+                factor = factor_type()
+                lookback = factor.lookback(ref.params)
+                max_lookback = max(max_lookback, lookback)
+                factors.append((ref, factor, lookback))
             for member in members:
-                day = db.execute("SELECT close FROM adjusted_daily_bars WHERE market=? AND symbol=? AND trade_date=? AND close IS NOT NULL", (self.market, member["symbol"], decision_date.isoformat())).fetchone()
-                if day is None:
+                bars = [dict(row) for row in db.execute(
+                    """SELECT a.trade_date,a.open,a.high,a.low,a.close,a.volume,
+                              a.amount,a.turnover_rate,r.total_market_cap
+                       FROM adjusted_daily_bars a
+                       LEFT JOIN raw_daily_bars r
+                         ON r.market=a.market AND r.symbol=a.symbol
+                        AND r.trade_date=a.trade_date
+                       WHERE a.market=? AND a.symbol=? AND a.trade_date<=?
+                       ORDER BY a.trade_date DESC LIMIT ?""",
+                    (
+                        self.market, member["symbol"],
+                        decision_date.isoformat(), max_lookback,
+                    ),
+                ).fetchall()][::-1]
+                if (
+                    not bars
+                    or bars[-1]["trade_date"] != decision_date.isoformat()
+                    or bars[-1]["close"] is None
+                ):
                     continue
                 values: dict[str, float | int | None] = {}
-                for ref in refs.values():
-                    factor_type = self.registry.resolve(ref.factor_id, ref.factor_version)
-                    factor = factor_type()
-                    lookback = factor.lookback(ref.params)
-                    bars = [dict(row) for row in db.execute("SELECT trade_date,open,high,low,close,volume,amount,turnover_rate FROM adjusted_daily_bars WHERE market=? AND symbol=? AND trade_date<=? ORDER BY trade_date DESC LIMIT ?", (self.market, member["symbol"], decision_date.isoformat(), lookback)).fetchall()][::-1]
-                    values[_ref_name(ref)] = factor.compute(bars, ref.params)
-                candidates.append({"instrument_id": member["instrument_id"], "symbol": member["symbol"], "name": member["name"], "decision_close": day["close"], "factor_values": values, "filter_results": [], "passed": True, "score": None, "final_rank": None, "selected": False})
+                for ref, factor, lookback in factors:
+                    values[_ref_name(ref)] = factor.compute(
+                        bars[-lookback:], ref.params
+                    )
+                candidates.append({"instrument_id": member["instrument_id"], "symbol": member["symbol"], "name": member["name"], "decision_close": bars[-1]["close"], "factor_values": values, "filter_results": [], "passed": True, "score": None, "final_rank": None, "selected": False})
         for spec in definition.filters:
             name = _ref_name(spec.factor)
             valid = {c["symbol"]: c["factor_values"].get(name) for c in candidates if c["factor_values"].get(name) is not None}

@@ -137,11 +137,15 @@ PYTHONPATH=src python3 -m common_stock.cli instruments list \
 
 ## 因子与选股策略
 
-打开 `http://127.0.0.1:8000/factors` 查看只读因子库。列表只突出研究者最常用的三部分：中文“逻辑”、带中文名称和解释的“参数”、以及包含意义、单位和示例的“输出”；每个真实因子都有“查看详情”。详情路由为 `/factors/{factor_id}/{version}`，对应严格 API 为 `GET /api/factors/{factor_id}/{version}`；详情仍以这三部分为主，版本、输入字段、频率、lookback、可用时点和支持市场收在默认折叠的“技术口径”中。`logic_template`、`output_description`、`output_example` 和参数中文元数据都来自真实 `FactorRegistry` 定义，页面不按 factor id 猜文案；API 不接受查询参数或客户端 market。
+打开 `http://127.0.0.1:8000/factors` 查看因子库。列表只突出研究者最常用的三部分：中文“逻辑”、带中文名称和解释的“参数”、以及包含意义、单位和示例的“输出”；每个真实因子都有“查看详情”。详情路由为 `/factors/{factor_id}/{version}`，对应严格 API 为 `GET /api/factors/{factor_id}/{version}`；详情仍以这三部分为主，版本、输入字段、频率、lookback、可用时点和支持市场收在默认折叠的“技术口径”中。`logic_template`、`output_description`、`output_example` 和参数中文元数据都来自统一因子注册表，页面不按 factor id 猜文案；API 不接受查询参数或客户端 market。
 
-当前 CN_A 注册 `cn_a.amount_ratio@1`（成交额量比），逻辑模板为“当日成交额 ÷ 最近 `{period}` 个交易日平均成交额”，默认 `period=20` 且窗口包含决策日当日。输出单位是倍数 `ratio`，不是百分比：`1.50` 表示当日成交额为近 20 日平均的 `1.5` 倍，不是 `150%`；`0.80` 表示 `0.8` 倍，也就是 `80%`。缺少成交额或均值不大于零时输出缺失，只在收盘后可用。页面没有“创建因子”按钮、在线公式编辑器或因子实例表。
+当前 CN_A 内置成交额量比、成交量量比、跳空涨跌幅、日内涨跌幅、价格区间位置、日内 K 线位置和平均总市值。量比输出单位是倍数 `ratio`，不是百分比：`1.50` 表示当日量额为窗口平均值的 `1.5` 倍，不是 `150%`；涨跌幅与位置输出为小数比例。缺少完整窗口或必要源字段时因子无输出，不用零值静默填充。
 
-打开 `http://127.0.0.1:8000/strategies`。因子由 Python 代码按稳定 `factor_id + version` 注册，声明类型参数、lookback、输出单位、字段口径和可用时间；策略 JSON 只保存因子引用与具名参数，同次运行对相同引用去重。不创建因子实例表，不支持表达式 DSL 或 AI 因子；未知因子会在保存或运行前明确拒绝。无因子策略仍是合法基线。页面只提供一个“筛选数量”输入：填写正整数表示最多保留前 N 只，留空表示保留全部匹配标的；存储层继续使用兼容的 `fixed_count` / `all_matches` 契约。
+因子页的“新增因子”可直接编写可信 Python 代码。代码必须定义 `lookback(params)` 和 `compute(bars, params)`；测试按钮用当前 SQLite 的真实标的、交易日和参数执行，但不保存。发布后写入 `python_factor_definitions`，自动生成不可变的新版本，并立即进入当前进程的策略编辑与运行链路，不需要重启。已发布版本不能覆盖，修改时从详情页创建下一版本。`POST /api/factors/test` 只测试，`POST /api/factors` 才发布。
+
+这是单用户本地研究工具的可信代码执行：Python 与 Web 服务运行在同一进程，因子代码拥有该服务进程的 Python 权限，不提供沙箱，也不能给不受信任用户开放写接口。数据库因子属于 SQLite 数据，不会随 Git 代码迁移；换机器时应备份或复制数据库。服务启动会自动迁移到 schema v19，并在缺失时创建因子表。
+
+打开 `http://127.0.0.1:8000/strategies`。内置因子与 SQLite Python 因子都按稳定 `factor_id + version` 注册，声明类型参数、lookback、输出单位、字段口径和可用时间；策略 JSON 只保存因子引用与具名参数，同次运行对相同引用去重。不创建按策略复制的因子实例，不支持表达式 DSL 或 AI 因子；未知因子会在保存或运行前明确拒绝。无因子策略仍是合法基线。页面只提供一个“筛选数量”输入：填写正整数表示最多保留前 N 只，留空表示保留全部匹配标的；存储层继续使用兼容的 `fixed_count` / `all_matches` 契约。
 
 策略必须关联当前市场的手动股票池。过滤支持 `raw/percentile/rank` 与 `> >= < <= == !=`，所有过滤条件的 percentile/rank 都在过滤前的初始有效截面独立计算，并以 AND 组合；通过后在通过集合重新计算加权排名，固定 Top N。过滤并列采用平均名次（与 stock 默认行为一致），评分并列采用最小名次（与 stock 一致），最终同分再按 symbol 升序，确保结果稳定。指定决策日必须有当日 qfq bar，查询严格使用 `trade_date <= decision_date`；成交额因子读取分析表中明确复制的 `raw_CNY` amount。
 
@@ -151,11 +155,13 @@ PYTHONPATH=src python3 -m common_stock.cli instruments list \
 
 `/strategies` 默认是策略列表，而不是创建表单：展示关联股票池、配置版本、更新时间和最近研究摘要；每条策略只保留“查看 / 编辑、测试选股、回跑”三个操作。空库会说明下一步并提供“创建策略”；`/strategies/new` 是独立创建页，`/strategies/{id}` 是单一编辑页。编辑页顶部集中放名称、股票池和说明，下面只保留可编辑的过滤条件、排序条件与筛选数量，不显示运行或回跑按钮，也不重复渲染只读条件或原始 JSON。因子选择、具名参数、过滤口径、比较方式、阈值、排序方向和权重均由真实 `FactorRegistry` 元数据生成，保存时接受后端同一契约校验；参数编辑只显示中文名称，稳定参数键和说明留在定义/API 中。保存后版本自动递增。
 
-策略配置带独立 `enabled` 状态。已启用策略允许正式每日选股；未启用策略在列表和工作台中灰显，仍可查看、编辑、测试和回跑，但 `POST /api/strategy-runs` 会明确拒绝正式运行。schema v18 升级会把既有策略保持为启用，避免升级后意外停跑。新 CN_A 数据库如果当前市场没有任何策略，启动会幂等创建静态“示例 · 全市场 A 股”池和默认停用的“示例 · 成交额放量”策略；只用于展示配置方法，不自动运行或生成结果，用户可以直接编辑并按需启用。策略表已有任何记录时不会补种，也不会覆盖用户配置。
+CN_A 启动时会在“全市场 A 股”池中幂等补齐内置的“放量跳空大阳线”和“放量大涨低位强势”，配置取自 Mac mini `stock` 的实际策略；同名策略已存在时绝不覆盖用户修改。新空库仍额外创建停用的“测试策略 · 成交额放量”。
+
+策略配置带独立 `enabled` 状态。已启用策略允许正式每日选股；未启用策略在列表和工作台中灰显，仍可查看、编辑、测试和回跑，但 `POST /api/strategy-runs` 会明确拒绝正式运行。schema v18 升级会把既有策略保持为启用，避免升级后意外停跑。CN_A 启动会确保“全市场 A 股”池包含当时目录中的全部标的，并按名称补齐两条内置策略；同名记录存在时保留其全部配置和启用状态。新空库还会创建默认停用的成交额量比测试策略。初始化本身不执行策略，也不写运行结果。
 
 API 为 `GET/POST /api/strategies`、`GET/PUT /api/strategies/{id}`、`POST /api/strategy-runs`、`POST /api/strategy-test-runs`、`GET /api/strategy-runs/{id}`、`POST /api/strategy-validations` 与 `GET /api/strategy-validations/{id}`；客户端不能提交或切换市场。
 
-初始化示例使用 `cn_a.amount_ratio(period=20) > 1.5`，选择方式为 `all_matches`，没有人为评分或 Top N 截断。示例池是创建时点目录成员的静态集合；后续目录新增标的不会自动加入，需在股票池中显式补齐成员。
+初始化测试策略使用 `cn_a.amount_ratio(period=20) > 1.5`，选择方式为 `all_matches`，没有人为评分或 Top N 截断。“全市场 A 股”池在每次服务启动时幂等补齐当前目录成员；运行期间新导入的标的不会即时加入，要到下次启动或显式补齐成员后才进入该池。
 
 ## 统一数据同步
 
@@ -175,7 +181,7 @@ CN_A 数据源先读取固定 Drive 文件 `latest.json`，校验 `schema_versio
 
 ### A 股日线双口径存储
 
-当前主运行路径是“公开只读 Google Drive `latest.json` → 最新 full + 其后全部 update → 本地 ZIP/CSV 缓存 → SQLite 数据仓库 → 本地 qfq”。网页、行情查询及因子计算只读 SQLite，不在请求时直接读 Drive。首次同步会下载约 500–600MB 的压缩 full，解压后约 1.8GB，还需要预留 SQLite 和临时空间。分析系统通过本地配置的公开地址匿名读取，不需要 Google 账号、client secret 或 token：
+当前主运行路径是“公开只读 Google Drive `latest.json` → 最新 full + 其后全部 update → 本地 ZIP/CSV 缓存 → SQLite 数据仓库 → 本地 qfq”。行情查询及因子计算只读取 SQLite 行情，不在请求时直接读 Drive；策略和数据库因子配置也保存在同一数据库中。首次同步会下载约 500–600MB 的压缩 full，解压后约 1.8GB，还需要预留 SQLite 和临时空间。分析系统通过本地配置的公开地址匿名读取，不需要 Google 账号、client secret 或 token：
 
 ```bash
 PYTHONPATH=src python3 -m common_stock.cli web --market CN_A --port 8000

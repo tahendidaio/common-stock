@@ -16,9 +16,12 @@
         <div>
           <p class="product-mark">COMMON STOCK / FACTOR REGISTRY</p>
           <h1>因子库</h1>
-          <p class="lede">查看当前服务进程已注册、可供策略引用的代码因子。</p>
+          <p class="lede">查看内置因子，也可以直接编写并发布当前市场的 Python 因子。</p>
         </div>
-        <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span id="factor-count">正在读取</span></div>
+        <div class="factor-header-actions">
+          <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span id="factor-count">正在读取</span></div>
+          <a class="factor-primary-action" href="/factors/new">新增因子</a>
+        </div>
       </header>
       <section class="factor-contract" aria-label="因子阅读顺序"><span>逻辑</span><i>→</i><span>参数</span><i>→</i><span>输出</span></section>
       <section id="factor-list" class="factor-list" aria-live="polite"><div class="factor-loading">正在读取因子注册表…</div></section>
@@ -28,7 +31,10 @@
       <a class="back-link" href="/factors">← 返回因子库</a>
       <header class="detail-header">
         <div><p class="product-mark">FACTOR DEFINITION</p><h1 id="detail-name">正在读取因子…</h1></div>
-        <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span>只读代码定义</span></div>
+        <div class="factor-header-actions">
+          <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span id="detail-source">代码内置</span></div>
+          <a id="detail-edit" class="factor-primary-action" href="#" hidden>创建新版本</a>
+        </div>
       </header>
       <p id="detail-description" class="detail-description"></p>
       <section class="detail-grid detail-grid-primary">
@@ -45,6 +51,106 @@
           <dl id="detail-availability" class="detail-values"></dl>
         </div>
       </details>
+    </section>
+
+    <section id="factor-editor-view" hidden>
+      <a class="back-link" href="/factors">← 返回因子库</a>
+      <header class="detail-header factor-editor-header">
+        <div>
+          <p class="product-mark">PYTHON FACTOR</p>
+          <h1 id="editor-title">新增因子</h1>
+          <p class="detail-description">保存即发布一个不可变版本，策略编辑器会立即读取，不需要重启服务。</p>
+        </div>
+        <div class="registry-state"><span>当前市场</span><strong>CN_A</strong><span id="editor-version">新因子</span></div>
+      </header>
+
+      <form id="factor-editor" novalidate>
+        <section class="factor-editor-layout">
+          <div class="factor-editor-meta">
+            <div class="editor-field editor-field-wide">
+              <label for="factor-id">因子 ID</label>
+              <input id="factor-id" autocomplete="off" placeholder="cn_a.my_factor" required>
+              <small>小写字母开头，只使用小写字母、数字、点、下划线和连字符。</small>
+            </div>
+            <div class="editor-field">
+              <label for="factor-name">显示名称</label>
+              <input id="factor-name" autocomplete="off" required>
+            </div>
+            <div class="editor-field">
+              <label for="factor-unit">输出单位</label>
+              <input id="factor-unit" autocomplete="off" placeholder="ratio">
+            </div>
+            <div class="editor-field editor-field-wide">
+              <label for="factor-description">说明</label>
+              <textarea id="factor-description" rows="2"></textarea>
+            </div>
+            <div class="editor-field editor-field-wide">
+              <label for="factor-logic">计算逻辑</label>
+              <input id="factor-logic" required>
+            </div>
+            <div class="editor-field">
+              <label for="factor-lookback">回看窗口说明</label>
+              <input id="factor-lookback" value="由参数决定" required>
+            </div>
+            <div class="editor-field">
+              <label for="factor-direction">排序方向</label>
+              <select id="factor-direction">
+                <option value="true">越高越优</option>
+                <option value="false">越低越优</option>
+                <option value="null">不指定</option>
+              </select>
+            </div>
+            <div class="editor-field">
+              <label for="factor-available">可用时点</label>
+              <input id="factor-available" value="session_close" required>
+            </div>
+            <div class="editor-field">
+              <label for="factor-frequency">运行频率</label>
+              <input id="factor-frequency" value="daily" required>
+            </div>
+            <div class="editor-field editor-field-wide">
+              <label for="factor-inputs">输入字段</label>
+              <input id="factor-inputs" value="adjusted_daily_bars.close[qfq]" required>
+              <small>多个字段使用英文逗号分隔，仅作为口径说明；代码从 bars 读取实际字段。</small>
+            </div>
+            <div class="editor-field editor-field-wide">
+              <label for="factor-parameters">参数定义 JSON</label>
+              <textarea id="factor-parameters" class="json-editor" rows="8" spellcheck="false">[]</textarea>
+              <small>每项包含 name、type、display_name、description、required、default、minimum、maximum。</small>
+            </div>
+            <div class="editor-field editor-field-wide">
+              <label for="factor-output-description">输出说明</label>
+              <textarea id="factor-output-description" rows="2" required></textarea>
+            </div>
+            <div class="editor-field editor-field-wide">
+              <label for="factor-output-example">输出示例</label>
+              <textarea id="factor-output-example" rows="2" required></textarea>
+            </div>
+          </div>
+
+          <div class="factor-code-workbench">
+            <div class="code-editor-heading">
+              <div><span>PYTHON</span><h2>计算代码</h2></div>
+              <small>必须定义 lookback(params) 和 compute(bars, params)</small>
+            </div>
+            <textarea id="factor-source" class="python-editor" spellcheck="false" aria-label="Python 因子代码"></textarea>
+            <section class="factor-test-panel">
+              <header><h2>使用真实行情测试</h2><span>不会保存</span></header>
+              <div class="factor-test-controls">
+                <div class="editor-field"><label for="test-symbol">股票代码</label><input id="test-symbol" placeholder="600000.SH"></div>
+                <div class="editor-field"><label for="test-date">测试日期</label><input id="test-date" type="date"></div>
+                <div class="editor-field editor-field-wide"><label for="test-params">测试参数 JSON</label><textarea id="test-params" class="json-editor" rows="3" spellcheck="false">{}</textarea></div>
+              </div>
+              <button id="test-factor" class="factor-secondary-action" type="button">运行测试</button>
+              <pre id="factor-test-result" class="factor-test-result">等待测试</pre>
+            </section>
+          </div>
+        </section>
+        <footer class="factor-editor-footer">
+          <p id="factor-editor-status" role="status">尚未保存</p>
+          <button id="save-factor" class="factor-primary-action" type="submit">发布因子</button>
+        </footer>
+      </form>
     </section>
   </main>
   <script src="/assets/shell.js" defer></script>

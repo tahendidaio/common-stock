@@ -13,7 +13,7 @@ from typing import Union
 from .domain import DataSnapshot, Instrument
 
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 
 class InstrumentCatalogError(ValueError):
@@ -571,6 +571,11 @@ class InstrumentCatalog:
                         "INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1))"
                     )
                 connection.execute("PRAGMA user_version = 18")
+            # Database-defined Python factors are runtime configuration, so the
+            # table is also repaired on every startup if a user removed it.
+            self._ensure_python_factor_schema(connection)
+            if version < 19:
+                connection.execute("PRAGMA user_version = 19")
             self._verify_schema(connection)
             self._initialized = True
             return SCHEMA_VERSION
@@ -829,6 +834,33 @@ class InstrumentCatalog:
         return value.astimezone(timezone.utc).isoformat()
 
     @staticmethod
+    def _ensure_python_factor_schema(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS python_factor_definitions (
+                id INTEGER PRIMARY KEY,
+                market TEXT NOT NULL,
+                factor_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK(version >= 1),
+                name TEXT NOT NULL,
+                description TEXT,
+                source_code TEXT NOT NULL,
+                definition_json TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+                created_at TEXT NOT NULL,
+                UNIQUE(market,factor_id,version),
+                CHECK(length(factor_id) BETWEEN 1 AND 128),
+                CHECK(length(name) BETWEEN 1 AND 80),
+                CHECK(length(source_code) BETWEEN 1 AND 65536),
+                CHECK(length(source_sha256) = 64)
+            )"""
+        )
+        connection.execute(
+            """CREATE INDEX IF NOT EXISTS ix_python_factors_market_name
+               ON python_factor_definitions(market,name,version DESC)"""
+        )
+
+    @staticmethod
     def _ensure_drive_sync_schema(connection: sqlite3.Connection) -> None:
         connection.execute(
             """CREATE TABLE IF NOT EXISTS drive_sync_runs (
@@ -1003,6 +1035,11 @@ class InstrumentCatalog:
                 "strategy_configs table schema is incomplete"
             )
         required_sync_tables = {
+            "python_factor_definitions": {
+                "market", "factor_id", "version", "name", "description",
+                "source_code", "definition_json", "source_sha256", "enabled",
+                "created_at",
+            },
             "drive_sync_runs": {
                 "market", "chain_id", "status", "remote_data_end_date",
                 "pending_file_count", "imported_file_count",

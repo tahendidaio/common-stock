@@ -30,6 +30,7 @@ from .stock_pool import ManualStockPoolStore, StockPoolError
 from .strategy_seed import ensure_example_strategy
 from .strategies.runtime import StrategyRuntime, StrategyRuntimeError
 from .factors import FACTOR_REGISTRY
+from .database_factors import DatabaseFactorError, DatabaseFactorStore
 
 
 ASSET_TYPES = {
@@ -59,7 +60,7 @@ ASSET_TYPES = {
 
 
 class InstrumentWebApplication:
-    """Read-only HTTP application backed by the SQLite instrument catalog."""
+    """Local single-market research application backed by SQLite."""
 
     def __init__(
         self, database_path: Path | str, runtime_market: str,
@@ -77,7 +78,12 @@ class InstrumentWebApplication:
         self.seed_sync: SeedSyncResult = sync_market_seed(self.catalog, self.market)
         self.daily_store = DailyBarStore(resolved_path)
         self.stock_pools = ManualStockPoolStore(resolved_path, self.market.key)
-        self.strategies = StrategyRuntime(resolved_path, self.market.key)
+        self.factor_store = DatabaseFactorStore(
+            resolved_path, self.market.key, FACTOR_REGISTRY
+        )
+        self.strategies = StrategyRuntime(
+            resolved_path, self.market.key, registry=self.factor_store
+        )
         self.strategy_seed = ensure_example_strategy(
             self.stock_pools, self.strategies
         )
@@ -459,7 +465,7 @@ class InstrumentWebApplication:
             raise ValueError("因子库不接受查询参数；市场由当前服务固定")
         items = [
             self._factor_payload(definition)
-            for definition in FACTOR_REGISTRY.definitions_for_market(self.market.key)
+            for definition in self.factor_store.definitions_for_market(self.market.key)
         ]
         return {"market": self.market.key, "count": len(items), "items": items}
 
@@ -472,14 +478,16 @@ class InstrumentWebApplication:
             raise ValueError("factor_id 格式无效")
         if version < 1:
             raise ValueError("factor version 必须是正整数")
-        for definition in FACTOR_REGISTRY.definitions_for_market(self.market.key):
+        for definition in self.factor_store.definitions_for_market(self.market.key):
             if definition.factor_id == factor_id and definition.version == version:
                 return {"market": self.market.key, "item": self._factor_payload(definition)}
         raise ValueError("当前市场没有这个因子版本")
 
-    @staticmethod
-    def _factor_payload(definition: object) -> dict[str, object]:
-        return {
+    def _factor_payload(self, definition: object) -> dict[str, object]:
+        record = self.factor_store.record_or_none(
+            definition.factor_id, definition.version
+        )
+        payload = {
             "factor_id": definition.factor_id,
             "display_name": definition.output.label,
             "version": definition.version,
@@ -510,7 +518,30 @@ class InstrumentWebApplication:
             },
             "available_at": definition.output.available_at,
             "supported_markets": list(definition.supported_markets),
+            "source_type": "database_python" if record else "built_in",
+            "editable": record is not None,
+            "source_code": record["source_code"] if record else None,
+            "created_at": record["created_at"] if record else None,
         }
+        return payload
+
+    def save_factor(self, payload: dict[str, object]) -> dict[str, object]:
+        record = self.factor_store.publish(payload)
+        return {
+            "market": self.market.key,
+            "item": self._factor_payload(record["definition"]),
+        }
+
+    def test_factor(self, payload: dict[str, object]) -> dict[str, object]:
+        if set(payload) != {
+            "definition", "symbol", "decision_date", "params"
+        }:
+            raise DatabaseFactorError("因子测试字段不完整或包含未知字段")
+        result = self.factor_store.preview(
+            payload["definition"], symbol=payload["symbol"],
+            decision_date=payload["decision_date"], params=payload["params"],
+        )
+        return {"market": self.market.key, "result": result}
 
     def save_strategy(self, payload: dict[str, object]) -> dict[str, object]:
         return self.strategies.save_config(payload)
@@ -927,7 +958,8 @@ def make_handler(application: InstrumentWebApplication) -> Type[BaseHTTPRequestH
                 return
             asset = ASSET_TYPES.get(target.path)
             if asset is None and re.fullmatch(
-                r"/factors/[a-z][a-z0-9._-]{0,127}/[1-9][0-9]*", target.path
+                r"/factors/(?:new|[a-z][a-z0-9._-]{0,127}/[1-9][0-9]*(?:/edit)?)",
+                target.path,
             ):
                 asset = ("factors.html", "text/html; charset=utf-8")
             if asset is None and re.fullmatch(r"/strategies/(new|[1-9][0-9]*)", target.path):
@@ -944,6 +976,33 @@ def make_handler(application: InstrumentWebApplication) -> Type[BaseHTTPRequestH
         def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
             target = urlsplit(self.path)
             print(f"[web] POST {target.path} received", flush=True)
+            if target.path in {"/api/factors", "/api/factors/test"}:
+                if target.query:
+                    self._json_error(
+                        HTTPStatus.BAD_REQUEST, "因子写入接口不接受查询参数"
+                    )
+                    return
+                try:
+                    payload = self._read_json()
+                    if target.path == "/api/factors":
+                        result = application.save_factor(payload)
+                        status = HTTPStatus.CREATED
+                    else:
+                        result = application.test_factor(payload)
+                        status = HTTPStatus.OK
+                except (
+                    ValueError, DatabaseFactorError, json.JSONDecodeError
+                ) as error:
+                    self._json_error(HTTPStatus.BAD_REQUEST, str(error))
+                    return
+                except sqlite3.OperationalError:
+                    self._json_error(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        "数据库正在处理其他研究任务，请稍后重试",
+                    )
+                    return
+                self._send_json(status, result)
+                return
             if target.path == "/api/manual-pools":
                 try:
                     result = application.create_manual_pool(self._read_json())

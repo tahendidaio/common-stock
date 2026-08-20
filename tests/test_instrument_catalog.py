@@ -49,6 +49,7 @@ class InstrumentCatalogTests(unittest.TestCase):
                 {
                     "drive_sync_runs", "drive_sync_files",
                     "data_import_runs", "data_import_files",
+                    "python_factor_definitions",
                 }.issubset(tables)
             )
             self.assertIn(
@@ -164,6 +165,27 @@ class InstrumentCatalogTests(unittest.TestCase):
                 ).fetchone()[0],
                 1,
             )
+
+    def test_startup_recreates_missing_python_factor_table(self) -> None:
+        self.catalog.initialize()
+        with sqlite3.connect(self.database) as connection:
+            connection.execute("DROP TABLE python_factor_definitions")
+            self.assertEqual(
+                connection.execute("PRAGMA user_version").fetchone()[0],
+                SCHEMA_VERSION,
+            )
+
+        self.assertEqual(self.catalog.initialize(), SCHEMA_VERSION)
+        with sqlite3.connect(self.database) as connection:
+            columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(python_factor_definitions)"
+                )
+            }
+        self.assertTrue({
+            "market", "factor_id", "version", "source_code",
+            "definition_json", "source_sha256", "enabled",
+        }.issubset(columns))
 
 
 class InstrumentCatalogCLITests(unittest.TestCase):

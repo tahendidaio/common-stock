@@ -11,6 +11,35 @@ from common_stock.metadata_enrichment import EnrichmentStatus
 from common_stock.seed_catalog import SeedSyncResult
 from common_stock.web import InstrumentWebApplication
 from common_stock.snapshot_import import EXPECTED_HEADER
+from common_stock.strategy_seed import (
+    EXAMPLE_STRATEGY_NAME,
+    VOLUME_GAP_STRATEGY_NAME,
+    VOLUME_LOW_STRATEGY_NAME,
+)
+
+
+def database_factor_payload() -> dict[str, object]:
+    return {
+        "factor_id": "cn_a.web_factor",
+        "display_name": "页面测试因子",
+        "description": "从 Web 接口发布",
+        "source_code": (
+            "def lookback(params):\n    return 2\n\n"
+            "def compute(bars, params):\n"
+            "    return sum(float(bar['close']) for bar in bars[-2:]) / 2\n"
+        ),
+        "parameters": [],
+        "lookback": "最近 2 个交易日",
+        "input_fields": ["adjusted_daily_bars.close[qfq]"],
+        "output": {
+            "type": "number", "unit": "CNY",
+            "higher_is_better": True, "frequency": "daily",
+        },
+        "available_at": "session_close",
+        "logic_template": "最近两日平均收盘价",
+        "output_description": "输出两日均价。",
+        "output_example": "10 与 12 输出 11。",
+    }
 
 
 class InstrumentWebApplicationTests(unittest.TestCase):
@@ -73,8 +102,18 @@ class InstrumentWebApplicationTests(unittest.TestCase):
         self.assertEqual(summary["instrument_count"], 1)
         self.assertEqual(summary["pool_count"], 2)
         seeded_strategies = self.application.list_strategies("")["items"]
-        self.assertEqual(len(seeded_strategies), 1)
-        self.assertFalse(seeded_strategies[0]["enabled"])
+        self.assertEqual(len(seeded_strategies), 3)
+        strategies_by_name = {
+            item["name"]: item for item in seeded_strategies
+        }
+        self.assertEqual(set(strategies_by_name), {
+            EXAMPLE_STRATEGY_NAME,
+            VOLUME_GAP_STRATEGY_NAME,
+            VOLUME_LOW_STRATEGY_NAME,
+        })
+        self.assertFalse(strategies_by_name[EXAMPLE_STRATEGY_NAME]["enabled"])
+        self.assertTrue(strategies_by_name[VOLUME_GAP_STRATEGY_NAME]["enabled"])
+        self.assertTrue(strategies_by_name[VOLUME_LOW_STRATEGY_NAME]["enabled"])
         self.assertEqual(summary["latest_trade_date"], "2026-01-06")
         self.assertEqual(summary["sync_state"], "not_configured")
         sync = self.application.data_sync.snapshot()
@@ -135,7 +174,10 @@ class InstrumentWebApplicationTests(unittest.TestCase):
             self.application.manual_pool_view(str(pool["id"]), "market=US")
 
     def test_strategy_enabled_toggle_requires_a_boolean_only_payload(self) -> None:
-        strategy = self.application.list_strategies("")["items"][0]
+        strategy = next(
+            item for item in self.application.list_strategies("")["items"]
+            if item["name"] == EXAMPLE_STRATEGY_NAME
+        )
 
         enabled = self.application.set_strategy_enabled(
             strategy["id"], {"enabled": True}
@@ -152,14 +194,40 @@ class InstrumentWebApplicationTests(unittest.TestCase):
         factors = self.application.list_factors("")
         detail = self.application.factor_detail("cn_a.amount_ratio", 1, "")
 
-        self.assertEqual(factors["count"], 1)
-        self.assertEqual(factors["items"][0]["display_name"], "成交额量比")
+        self.assertEqual(factors["count"], 7)
+        self.assertEqual(
+            {item["display_name"] for item in factors["items"]},
+            {
+                "成交额量比", "平均总市值", "跳空涨跌幅", "日内 K 线位置",
+                "日内涨跌幅", "价格区间位置", "成交量量比",
+            },
+        )
         self.assertEqual(detail["item"]["parameters"][0]["name"], "period")
         self.assertEqual(detail["item"]["output"]["unit"], "ratio")
         with self.assertRaisesRegex(ValueError, "不接受查询参数"):
             self.application.list_factors("market=US")
         with self.assertRaisesRegex(ValueError, "没有这个因子版本"):
             self.application.factor_detail("cn_a.missing", 1, "")
+
+    def test_factor_api_publishes_tests_and_lists_database_python(self) -> None:
+        definition = database_factor_payload()
+
+        saved = self.application.save_factor(definition)
+        tested = self.application.test_factor({
+            "definition": definition,
+            "symbol": "600001.SH",
+            "decision_date": "2026-01-06",
+            "params": {},
+        })
+        detail = self.application.factor_detail("cn_a.web_factor", 1, "")
+        listed = self.application.list_factors("")
+
+        self.assertEqual(saved["item"]["version"], 1)
+        self.assertEqual(tested["result"]["value"], 11.5)
+        self.assertEqual(listed["count"], 8)
+        self.assertEqual(detail["item"]["source_type"], "database_python")
+        self.assertTrue(detail["item"]["editable"])
+        self.assertIn("def compute", detail["item"]["source_code"])
 
     def test_request_boundaries_reject_market_switching_and_sync_parameters(self) -> None:
         with self.assertRaisesRegex(ValueError, "固定市场"):

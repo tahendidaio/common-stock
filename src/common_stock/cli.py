@@ -108,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
         "--yes", action="store_true", help="confirm permanent deletion"
     )
 
-    web_parser = subparsers.add_parser("web", help="启动只读标的池查询页面")
+    web_parser = subparsers.add_parser("web", help="启动本地研究工作台")
     web_parser.add_argument(
         "--market",
         required=True,

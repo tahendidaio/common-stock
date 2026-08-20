@@ -109,6 +109,97 @@ class StrategyRuntimeTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM strategy_runs"
             ).fetchone()[0], 0)
 
+    def test_migrated_cn_a_factors_read_one_history_and_rank_by_raw_market_cap(self) -> None:
+        with sqlite3.connect(self.database) as connection:
+            connection.executemany(
+                """UPDATE adjusted_daily_bars
+                   SET open=?,high=?,low=?,close=?,volume=?
+                   WHERE market='CN_A' AND symbol=? AND trade_date=?""",
+                [
+                    (9.5, 12.0, 8.0, 9.5, 100.0, "600001.SH", "2026-01-05"),
+                    (9.7, 10.0, 9.6, 9.9, 400.0, "600001.SH", "2026-01-06"),
+                    (20.0, 50.0, 10.0, 20.0, 100.0, "600002.SH", "2026-01-05"),
+                    (20.4, 21.0, 20.4, 20.9, 400.0, "600002.SH", "2026-01-06"),
+                ],
+            )
+            connection.executemany(
+                """INSERT INTO raw_daily_bars
+                   (market,symbol,trade_date,open,high,low,close,volume,source,
+                    adjustment,snapshot_id,fetched_at,volume_basis,total_market_cap)
+                   VALUES ('CN_A',?,?,?,?,?,?,?,'fixture','raw','fixture',
+                           '2026-01-10T00:00:00+00:00','raw_shares',?)""",
+                [
+                    ("600001.SH", "2026-01-05", 9.5, 12.0, 8.0, 9.5, 100.0, 2_000.0),
+                    ("600001.SH", "2026-01-06", 9.7, 10.0, 9.6, 9.9, 400.0, 2_000.0),
+                    ("600002.SH", "2026-01-05", 20.0, 50.0, 10.0, 20.0, 100.0, 1_000.0),
+                    ("600002.SH", "2026-01-06", 20.4, 21.0, 20.4, 20.9, 400.0, 1_000.0),
+                ],
+            )
+        config = {
+            "pool_id": self.pool["id"],
+            "name": "迁移策略综合因子",
+            "description": None,
+            "filters": [
+                self._factor_filter("cn_a.gap_return", {}, ">=", 0.01),
+                self._factor_filter(
+                    "cn_a.volume_ratio", {"period": 2}, ">=", 1.3
+                ),
+                self._factor_filter(
+                    "cn_a.price_range_position", {"period": 2}, "<", 0.5
+                ),
+                self._factor_filter(
+                    "cn_a.intraday_close_position", {}, ">=", 0.7
+                ),
+                self._factor_filter(
+                    "cn_a.intraday_return", {}, ">=", 0.02
+                ),
+            ],
+            "scoring": [{
+                "factor": {
+                    "factor_id": "cn_a.average_total_market_cap",
+                    "factor_version": 1,
+                    "params": {"period": 2},
+                },
+                "weight": 1,
+                "ascending": False,
+                "scope": "post_filter",
+            }],
+            "selection": {
+                "method": "fixed_count",
+                "count": 1,
+                "tie_breaker": "symbol_asc",
+            },
+        }
+
+        result = self.runtime.run_test(
+            config, date(2026, 1, 6), persist=False
+        )
+
+        self.assertEqual(result["funnel"], {
+            "initial": 2, "eligible": 2, "passed": 2, "selected": 1,
+        })
+        self.assertEqual(
+            [item["symbol"] for item in result["candidates"] if item["selected"]],
+            ["600001.SH"],
+        )
+
+    @staticmethod
+    def _factor_filter(
+        factor_id: str, params: dict[str, object], operator: str, threshold: float
+    ) -> dict[str, object]:
+        return {
+            "factor": {
+                "factor_id": factor_id,
+                "factor_version": 1,
+                "params": params,
+            },
+            "method": "raw",
+            "operator": operator,
+            "threshold": threshold,
+            "ascending": True,
+            "scope": "initial_pool",
+        }
+
     def test_multi_period_backrun_returns_local_future_bars_without_persisting(self) -> None:
         result = self.runtime.validate(
             decision_dates=(date(2026, 1, 6),),
