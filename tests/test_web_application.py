@@ -11,11 +11,7 @@ from common_stock.metadata_enrichment import EnrichmentStatus
 from common_stock.seed_catalog import SeedSyncResult
 from common_stock.web import InstrumentWebApplication
 from common_stock.snapshot_import import EXPECTED_HEADER
-from common_stock.strategy_seed import (
-    EXAMPLE_STRATEGY_NAME,
-    VOLUME_GAP_STRATEGY_NAME,
-    VOLUME_LOW_STRATEGY_NAME,
-)
+from common_stock.strategy_seed import EXAMPLE_STRATEGY_NAME
 
 
 def database_factor_payload() -> dict[str, object]:
@@ -102,18 +98,9 @@ class InstrumentWebApplicationTests(unittest.TestCase):
         self.assertEqual(summary["instrument_count"], 1)
         self.assertEqual(summary["pool_count"], 2)
         seeded_strategies = self.application.list_strategies("")["items"]
-        self.assertEqual(len(seeded_strategies), 3)
-        strategies_by_name = {
-            item["name"]: item for item in seeded_strategies
-        }
-        self.assertEqual(set(strategies_by_name), {
-            EXAMPLE_STRATEGY_NAME,
-            VOLUME_GAP_STRATEGY_NAME,
-            VOLUME_LOW_STRATEGY_NAME,
-        })
-        self.assertFalse(strategies_by_name[EXAMPLE_STRATEGY_NAME]["enabled"])
-        self.assertTrue(strategies_by_name[VOLUME_GAP_STRATEGY_NAME]["enabled"])
-        self.assertTrue(strategies_by_name[VOLUME_LOW_STRATEGY_NAME]["enabled"])
+        self.assertEqual(len(seeded_strategies), 1)
+        self.assertEqual(seeded_strategies[0]["name"], EXAMPLE_STRATEGY_NAME)
+        self.assertFalse(seeded_strategies[0]["enabled"])
         self.assertEqual(summary["latest_trade_date"], "2026-01-06")
         self.assertEqual(summary["sync_state"], "not_configured")
         sync = self.application.data_sync.snapshot()
@@ -194,16 +181,12 @@ class InstrumentWebApplicationTests(unittest.TestCase):
         factors = self.application.list_factors("")
         detail = self.application.factor_detail("cn_a.amount_ratio", 1, "")
 
-        self.assertEqual(factors["count"], 7)
-        self.assertEqual(
-            {item["display_name"] for item in factors["items"]},
-            {
-                "成交额量比", "平均总市值", "跳空涨跌幅", "日内 K 线位置",
-                "日内涨跌幅", "价格区间位置", "成交量量比",
-            },
-        )
+        self.assertEqual(factors["count"], 1)
+        self.assertEqual(factors["items"][0]["display_name"], "成交额量比")
         self.assertEqual(detail["item"]["parameters"][0]["name"], "period")
         self.assertEqual(detail["item"]["output"]["unit"], "ratio")
+        self.assertEqual(detail["item"]["source_type"], "database_python")
+        self.assertTrue(detail["item"]["editable"])
         with self.assertRaisesRegex(ValueError, "不接受查询参数"):
             self.application.list_factors("market=US")
         with self.assertRaisesRegex(ValueError, "没有这个因子版本"):
@@ -224,7 +207,7 @@ class InstrumentWebApplicationTests(unittest.TestCase):
 
         self.assertEqual(saved["item"]["version"], 1)
         self.assertEqual(tested["result"]["value"], 11.5)
-        self.assertEqual(listed["count"], 8)
+        self.assertEqual(listed["count"], 2)
         self.assertEqual(detail["item"]["source_type"], "database_python")
         self.assertTrue(detail["item"]["editable"])
         self.assertIn("def compute", detail["item"]["source_code"])

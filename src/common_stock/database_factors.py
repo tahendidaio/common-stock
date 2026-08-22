@@ -136,6 +136,44 @@ class DatabaseFactorStore:
             )
         return self.require_record(factor_id, version)
 
+    def register_seed(
+        self, payload: object, *, version: int = 1
+    ) -> dict[str, object]:
+        """Register one fixed SQLite factor version without overwriting it."""
+        if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+            raise DatabaseFactorError("seed factor version 必须是正整数")
+        normalized = _normalize_payload(payload)
+        source_code = str(normalized.pop("source_code"))
+        lookback_function, _ = _compile_source(source_code)
+        factor_id = str(normalized["factor_id"])
+        definition = _definition_from_normalized(
+            normalized, market=self.market, version=version
+        )
+        _checked_lookback(lookback_function, _default_parameters(definition))
+        now = datetime.now(timezone.utc).isoformat()
+        source_sha256 = hashlib.sha256(source_code.encode()).hexdigest()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                """SELECT id FROM python_factor_definitions
+                   WHERE market=? AND factor_id=? AND version=?""",
+                (self.market, factor_id, version),
+            ).fetchone()
+            if existing is None:
+                connection.execute(
+                    """INSERT INTO python_factor_definitions
+                       (market,factor_id,version,name,description,source_code,
+                        definition_json,source_sha256,enabled,created_at)
+                       VALUES (?,?,?,?,?,?,?,?,1,?)""",
+                    (
+                        self.market, factor_id, version,
+                        definition.output.label, definition.description or None,
+                        source_code, _definition_json(definition), source_sha256,
+                        now,
+                    ),
+                )
+        return self.require_record(factor_id, version)
+
     def require_record(self, factor_id: str, version: int) -> dict[str, object]:
         with self._connection() as connection:
             row = connection.execute(

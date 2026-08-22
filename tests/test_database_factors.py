@@ -7,6 +7,11 @@ import tempfile
 import unittest
 
 from common_stock.database_factors import DatabaseFactorError, DatabaseFactorStore
+from common_stock.factor_seed import (
+    AMOUNT_RATIO_SEED,
+    AMOUNT_RATIO_SOURCE,
+    register_seed_factors,
+)
 from common_stock.factors import FACTOR_REGISTRY
 from common_stock.instrument_catalog import InstrumentCatalog
 from common_stock.stock_pool import ManualStockPoolStore
@@ -75,6 +80,7 @@ class DatabaseFactorStoreTests(unittest.TestCase):
         self.store = DatabaseFactorStore(
             self.database, "CN_A", FACTOR_REGISTRY
         )
+        register_seed_factors(self.store)
 
     def _insert_bars(self, symbol: str, closes: tuple[float, ...]) -> None:
         dates = ("2026-01-02", "2026-01-05", "2026-01-06")
@@ -108,6 +114,9 @@ class DatabaseFactorStoreTests(unittest.TestCase):
             for item in self.store.definitions_for_market("CN_A")
         }
         self.assertIn(("cn_a.amount_ratio", 1), definitions)
+        self.assertTrue(
+            self.store.resolve("cn_a.amount_ratio", 1).database_defined
+        )
         self.assertEqual(
             definitions[("cn_a.database_mean", 2)].output.label,
             "数据库均价 V2",
@@ -118,19 +127,34 @@ class DatabaseFactorStoreTests(unittest.TestCase):
             12.0,
         )
 
-    def test_builtin_id_starts_after_builtin_version(self) -> None:
+    def test_seed_registration_is_idempotent_and_versions_remain_immutable(self) -> None:
+        first = self.store.register_seed(AMOUNT_RATIO_SEED, version=1)
+        second = self.store.register_seed(AMOUNT_RATIO_SEED, version=1)
         saved = self.store.publish(
             definition_payload(factor_id="cn_a.amount_ratio")
         )
 
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(first["source_code"], AMOUNT_RATIO_SOURCE)
         self.assertEqual(saved["version"], 2)
-        self.assertIs(
-            self.store.resolve("cn_a.amount_ratio", 1),
-            FACTOR_REGISTRY.resolve("cn_a.amount_ratio", 1),
+        self.assertTrue(
+            self.store.resolve("cn_a.amount_ratio", 1).database_defined
         )
         self.assertTrue(
             self.store.resolve("cn_a.amount_ratio", 2).database_defined
         )
+
+    def test_seed_factor_uses_database_source_and_is_market_scoped(self) -> None:
+        factor = self.store.resolve("cn_a.amount_ratio", 1)()
+        value = factor.compute(
+            ({"amount": 100.0}, {"amount": 300.0}), {"period": 2}
+        )
+        us_store = DatabaseFactorStore(self.database, "US", FACTOR_REGISTRY)
+
+        self.assertEqual(value, 1.5)
+        self.assertEqual(register_seed_factors(us_store), ())
+        with self.assertRaisesRegex(ValueError, "unknown factor"):
+            us_store.resolve("cn_a.amount_ratio", 1)
 
     def test_preview_uses_real_bars_and_parameter_defaults(self) -> None:
         result = self.store.preview(

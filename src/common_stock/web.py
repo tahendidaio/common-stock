@@ -31,6 +31,7 @@ from .strategy_seed import ensure_example_strategy
 from .strategies.runtime import StrategyRuntime, StrategyRuntimeError
 from .factors import FACTOR_REGISTRY
 from .database_factors import DatabaseFactorError, DatabaseFactorStore
+from .factor_seed import register_seed_factors
 
 
 ASSET_TYPES = {
@@ -81,6 +82,7 @@ class InstrumentWebApplication:
         self.factor_store = DatabaseFactorStore(
             resolved_path, self.market.key, FACTOR_REGISTRY
         )
+        self.factor_seed = register_seed_factors(self.factor_store)
         self.strategies = StrategyRuntime(
             resolved_path, self.market.key, registry=self.factor_store
         )
